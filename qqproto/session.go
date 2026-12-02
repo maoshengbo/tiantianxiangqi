@@ -462,31 +462,7 @@ func (s *Session) onGameBegin(payload []byte) (*Update, error) {
 	// 缓存网格：席位/颜色确定后（首步棋）按正确方向重建。
 	s.board = NewBoard()
 	s.board.SetFromGrid(grid)
-	s.parseSeat(gameKey)
-	// 红方席位不猜：红方必然先手，等首手棋到来时用其席位确定（见 onMoveResult）。
-	// 开局先给个临时值；首手一到立即按真实席位校正。
-	// 开局帧 iRedSide 即「红方席位」（0/1），据此开局即确定红方席位，不必等首手。
-	if redSide == 0 || redSide == 1 {
-		s.redSeat = redSide
-	} else if s.mySeat >= 0 {
-		s.redSeat = s.mySeat // 兜底：拿不到 iRedSide 时先假设我方执红，首手再校正
-	} else {
-		s.redSeat = -1
-	}
-	s.firstSeat = -1
-	// 我方颜色 = 我方席位是否等于红方席位（席位来自 gameKey，通常可靠）。
-	if s.mySeat >= 0 && s.redSeat >= 0 {
-		if s.mySeat == s.redSeat {
-			s.myColor = 1
-		} else {
-			s.myColor = 0
-		}
-	} else {
-		s.myColor = -1
-	}
-	s.redAtLow = true
-	s.redSerialKnown = false
-	s.userSerialLow = -1
+	s.resetForGame(gameKey, redSide)
 
 	return &Update{
 		Kind:          EventGameBegin,
@@ -504,6 +480,33 @@ func (s *Session) onGameBegin(payload []byte) (*Update, error) {
 	}, nil
 }
 
+// resetForGame 清空上一局的席位/颜色状态，再用本局开局帧重新判定。
+// seatByClient 也按局重置，否则上一局客户端确认的席位会让本局 gameKey 永远失效。
+func (s *Session) resetForGame(gameKey string, redSide int) {
+	s.mySeat = -1
+	s.redSeat = -1
+	s.seatByClient = false
+	s.myColor = -1
+	s.firstSeat = -1
+	s.redAtLow = true
+	s.redSerialLow = false
+	s.redSerialKnown = false
+	s.userSerialLow = -1
+
+	s.parseSeat(gameKey)
+	// 开局帧 iRedSide 即红方席位（0/1）；无效值不猜红方席位。
+	if redSide == 0 || redSide == 1 {
+		s.redSeat = redSide
+	}
+	if s.mySeat >= 0 && s.redSeat >= 0 {
+		if s.mySeat == s.redSeat {
+			s.myColor = 1
+		} else {
+			s.myColor = 0
+		}
+	}
+}
+
 // parseSeat 从 gameKey 里解析我方席位。
 // 实测格式：<uin>_<seat>_<oppUin>_<oppSeat>_<时间戳>
 func (s *Session) parseSeat(gameKey string) {
@@ -512,6 +515,10 @@ func (s *Session) parseSeat(gameKey string) {
 	}
 	parts := strings.Split(gameKey, "_")
 	if len(parts) < 4 {
+		return
+	}
+	// 两段席位相同意味着该字段缺失或不可靠，不能据此把我方判成某一颜色。
+	if parts[1] == parts[3] {
 		return
 	}
 	uinStr := strconv.FormatInt(s.uin, 10)
@@ -557,6 +564,11 @@ func (s *Session) onMoveResult(payload []byte) (*Update, error) {
 	//   · 首手起点在低行(1..5) → 我方棋子先走 → 我方执红
 	//   · 首手起点在高行(6..10) → 对手棋子先走 → 我方执黑
 	if s.firstSeat < 0 {
+		// 客户端自己的走棋请求会先于服务器首手到达；若首手到来时我方席位仍未知，
+		// 说明先手是对手，可据此补全我方为黑方。若随后收到客户端请求，仍以请求为准。
+		if s.mySeat < 0 && (seat == 0 || seat == 1) {
+			s.mySeat = 1 - seat
+		}
 		s.firstSeat = seat
 		// 首手即红方 → 红方席位 = 首手席位（权威，替代不可靠的 gameKey 猜测）。
 		s.redSeat = seat

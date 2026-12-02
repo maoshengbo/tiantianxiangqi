@@ -338,6 +338,7 @@ func (a *Advisor) OnGameStart(matchID int64, matchName string) {
 	a.matchName = matchName
 	a.mySeat = -1
 	a.redSeat = -1
+	a.colorFixed = -1
 	a.result = ""
 	a.resultType = ResultNone
 	a.mu.Unlock()

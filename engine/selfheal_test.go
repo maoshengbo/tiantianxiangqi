@@ -71,6 +71,15 @@ func fenSideRed(fen string) bool {
 	return fields[1] == "w"
 }
 
+func TestOnGameStartClearsFixedColor(t *testing.T) {
+	a := NewAdvisor(nil, -1, 10)
+	a.SetMyColor(1)
+	a.OnGameStart(1, "天天象棋(腾讯版)")
+	if got := a.MyColor(); got != -1 {
+		t.Fatalf("新局仍保留上一局颜色: %d", got)
+	}
+}
+
 // TestAdvisorSelfHeal_OpponentUndo 主场景：对方走一步后悔棋，再换一步重走。
 // 自愈应回退对方被撤销的那步，棋盘/历史/轮走方与真实局面一致。
 func TestAdvisorSelfHeal_OpponentUndo(t *testing.T) {
