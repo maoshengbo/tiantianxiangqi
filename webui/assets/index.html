@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="象棋助手 实时棋盘 · 智能荐棋" />
+<title>象棋助手 · 实时棋盘</title>
+<style>
+  /* ========== 主题：宣纸 + 墨 + 朱砂 ========== */
+  :root {
+    --paper:      #f6efdf;   /* 宣纸 */
+    --paper-deep: #ece0c4;   /* 深宣纸 */
+    --ink:        #33302a;   /* 墨色文字 */
+    --ink-soft:   #55493a;   /* 淡墨 */
+    --muted:      #8a7a63;   /* 灰墨 */
+    --cinnabar:   #a63d2e;   /* 朱砂 */
+    --cinnabar-br:#bf4a38;
+    --gold:       #b8914a;   /* 金线 */
+    --jade:       #5c8c6e;   /* 石绿 */
+    --sepia:      #b06a3a;   /* 赭石 */
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    font-family: "STKaiti", "KaiTi", "楷体", "STLiti", "LiSu", "Microsoft YaHei", serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    /* 云纹暗纹 + 噪点 + 宣纸渐变 + 右上朱砂氛围光 */
+    background:
+      radial-gradient(1100px 520px at 88% -8%, rgba(166,61,46,.06), transparent 62%),
+      radial-gradient(900px 500px at -6% 108%, rgba(92,140,110,.05), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cg fill='none' stroke='%23554a3a' stroke-opacity='0.055' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M56 100c-15-2-22-17-11-28 4-4 11-6 16-4 4-11 15-16 24-11 6-9 18-8 22 0 11-4 22 3 20 14 11 7 9 19-2 21-2 11-15 15-22 9-7 6-17 6-24 0-8 1-16-1-23-1z'/%3E%3Cpath d='M162 178c-11-2-17-13-9-21 3-3 8-4 12-3 3-9 12-12 19-8 4-7 13-6 16 0 8-4 16 2 15 10 8 5 7 14-1 15-2 9-11 12-17 7-5 5-12 5-17 0-6 1-12-1-18 0z'/%3E%3Cpath d='M196 62c-9-2-13-11-7-17 3-2 7-3 9-2 3-7 10-9 14-5 4-5 11-5 13 0 6-3 13 2 12 8 7 4 6 11 0 12-2 7-9 10-13 6-4 4-10 4-14 0-5 1-10-1-14-2z'/%3E%3Cpath d='M70 186c-10-2-14-13-8-19 3-3 8-4 11-3 3-8 10-10 15-6 4-5 11-5 13 0 6-3 13 2 12 8 7 4 6 12 0 13-1 7-9 10-13 6-4 4-10 4-13 0-6 1-12-1-17 1z'/%3E%3C/g%3E%3C/svg%3E") repeat,
+      linear-gradient(165deg, #f8f1e3 0%, #efe3c8 55%, #f4ebd7 100%);
+    background-attachment: fixed;
+  }
+  /* 纸张颗粒覆盖层 */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9;
+    opacity: .05;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .layout {
+    display: grid; grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 22px; padding: 24px; min-height: 100dvh; max-width: 1400px; margin: 0 auto;
+    align-items: start;
+  }
+
+  /* ========== 标题区 ========== */
+  .board-wrap { display: flex; flex-direction: column; align-items: center; }
+  .header {
+    display: flex; justify-content: space-between; align-items: center;
+    width: 100%; max-width: 720px; margin-bottom: 12px;
+  }
+  .title-block { display: flex; align-items: center; gap: 12px; }
+  .seal {
+    flex: none; width: 40px; height: 40px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--cinnabar);
+    color: #f7ecdc; font-family: "STKaiti","KaiTi","楷体",serif;
+    font-size: 24px; font-weight: 700; line-height: 1;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 2px rgba(120,34,22,.55), 0 2px 6px rgba(120,34,22,.35);
+    text-shadow: 0 1px 1px rgba(0,0,0,.25);
+  }
+  .title { margin: 0; font-size: 25px; font-weight: 700; letter-spacing: 4px;
+           font-family: "STLiti","LiSu","隶书","STKaiti",serif; color: var(--ink); }
+  .subtitle { font-size: 12px; color: var(--muted); letter-spacing: 3px; margin-top: 2px; }
+  .status {
+    font-size: 13px; color: var(--muted); letter-spacing: 1px;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+  /* ========== 棋盘 ========== */
+  .board-frame { position: relative; line-height: 0; }
+  canvas {
+    display: block; border-radius: 4px;
+    box-shadow: 0 14px 34px rgba(70,45,22,.28), 0 2px 8px rgba(70,45,22,.18);
+  }
+  .legend {
+    display: flex; gap: 18px; font-size: 12px; color: var(--ink-soft);
+    margin-top: 12px; letter-spacing: 1px; flex-wrap: wrap; justify-content: center;
+  }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 13px; height: 13px; border-radius: 50%; }
+  .legend .last { background: #ffffff;
+                  box-shadow: 0 0 0 1.5px rgba(90,74,50,.4); }
+  .legend .from { width: 14px; height: 14px; background: transparent;
+                  border: 2px dashed #1e9e5e; }
+  .legend .to   { background: radial-gradient(circle at 35% 35%, #ff8a70, #d6311f);
+                  box-shadow: 0 0 0 2px rgba(170,30,15,.25); }
+
+  /* ========== 信息面板（册页） ========== */
+  .panel {
+    position: relative;
+    background: linear-gradient(168deg, rgba(249,243,230,.94), rgba(239,228,202,.96));
+    border: 1px solid rgba(90,74,50,.32);
+    border-radius: 2px;
+    padding: 18px 18px 30px;
+    display: flex; flex-direction: column; gap: 16px;
+    max-height: calc(100dvh - 48px);
+    box-shadow: 0 10px 28px rgba(70,45,22,.16), inset 0 0 40px rgba(120,90,40,.05);
+  }
+  /* 顶部朱砂锦纹分隔线 */
+  .panel::before {
+    content: ""; position: absolute; top: 8px; left: 18px; right: 18px; height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(166,61,46,.5) 18%, rgba(166,61,46,.5) 82%, transparent);
+  }
+  .panel::after { /* 顶部小菱形（万字节） */
+    content: ""; position: absolute; top: 4px; left: 50%; transform: translateX(-50%) rotate(45deg);
+    width: 8px; height: 8px; background: var(--cinnabar); opacity: .55;
+  }
+  .panel-head {
+    display: flex; align-items: center; gap: 9px; margin-bottom: 2px;
+  }
+  .panel-head .dot { width: 7px; height: 7px; background: var(--cinnabar); transform: rotate(45deg); flex: none; }
+  .panel-head h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 5px;
+                   font-family: "STLiti","LiSu","隶书","STKaiti",serif; color: var(--ink); }
+
+  .info-grid { display: grid; grid-template-columns: 62px 1fr; row-gap: 7px; column-gap: 12px;
+               font-size: 13.5px; align-items: center; }
+  .info-grid .k { color: var(--muted); letter-spacing: 2px; font-size: 12.5px; }
+  .info-grid .v { font-weight: 600; color: var(--ink); letter-spacing: .5px; }
+  .badge { display: inline-block; padding: 2px 11px; border-radius: 2px; font-size: 12px; letter-spacing: 2px; }
+  .badge.red   { background: linear-gradient(160deg, var(--cinnabar-br), var(--cinnabar)); color: #f9eeda;
+                 box-shadow: inset 0 0 0 1px rgba(120,34,22,.4); }
+  .badge.black { background: linear-gradient(160deg, #4a4a44, #26241f); color: #e8e2d2;
+                 box-shadow: inset 0 0 0 1px rgba(0,0,0,.4); }
+  .badge.muted { background: rgba(120,105,80,.16); color: var(--muted); }
+
+  /* 引擎推荐（题跋样式） */
+  .recommend-box {
+    border-left: 3px solid var(--cinnabar);
+    background: linear-gradient(90deg, rgba(166,61,46,.09), rgba(166,61,46,0) 80%);
+    padding: 10px 14px; position: relative;
+  }
+  .recommend-box.empty { border-left-color: rgba(120,105,80,.35);
+                         background: rgba(120,105,80,.05); }
+  .recommend-title { font-size: 12px; color: var(--muted); letter-spacing: 2px; margin-bottom: 5px; }
+  .recommend-body { font-size: 19px; font-weight: 700; color: var(--cinnabar);
+                    font-family: "STKaiti","KaiTi","楷体",serif; letter-spacing: 2px; }
+  .recommend-body.empty { color: var(--muted); font-weight: 400; font-size: 13px; letter-spacing: 1px; }
+
+  /* 托管模式开关（印鉴样式） */
+  .autoplay-box {
+    border: 1px solid rgba(90,74,50,.3);
+    border-radius: 2px; padding: 12px 14px;
+    background: linear-gradient(165deg, rgba(249,243,230,.92), rgba(238,225,198,.95));
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .autoplay-head { display: flex; align-items: center; justify-content: space-between; }
+  .autoplay-title { font-size: 13px; font-weight: 700; letter-spacing: 4px; color: var(--ink);
+                    font-family: "STLiti","LiSu","隶书","STKaiti",serif; display: flex; align-items: center; gap: 7px; }
+  .autoplay-title::before { content: ""; width: 7px; height: 7px; background: var(--jade); transform: rotate(45deg); }
+  .auto-btn {
+    font-family: inherit; font-size: 14px; font-weight: 700; letter-spacing: 3px;
+    padding: 8px 22px; border-radius: 2px; cursor: pointer;
+    border: 1.5px solid var(--cinnabar); background: transparent; color: var(--cinnabar);
+    transition: all .2s ease;
+  }
+  .auto-btn:hover { background: rgba(166,61,46,.08); }
+  .auto-btn.on {
+    background: linear-gradient(160deg, var(--cinnabar-br), var(--cinnabar));
+    color: #f9eeda; box-shadow: inset 0 0 0 1px rgba(120,34,22,.4);
+  }
+  .auto-btn.on:hover { filter: brightness(1.08); }
+  .autoplay-hint { font-size: 11.5px; color: var(--muted); letter-spacing: 1px; line-height: 1.7; }
+  .autoplay-hint.active { color: var(--cinnabar); font-weight: 600; }
+
+  /* 对局结果横幅（结束后显示，棋盘已清空） */
+  .result-banner {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; max-width: 720px; margin: 0 0 12px;
+    padding: 13px 18px; border-radius: 2px;
+    font-size: 17px; font-weight: 700; letter-spacing: 3px;
+    font-family: "STKaiti","KaiTi","楷体","STLiti",serif;
+    border: 1.5px solid; box-shadow: 0 6px 18px rgba(70,45,22,.14);
+  }
+  .result-banner.win  { color: #8f2f1e; border-color: rgba(166,61,46,.55);
+                        background: linear-gradient(90deg, rgba(166,61,46,.12), rgba(166,61,46,.03) 70%); }
+  .result-banner.lose { color: var(--ink-soft); border-color: rgba(90,74,50,.4);
+                        background: linear-gradient(90deg, rgba(90,74,50,.12), rgba(90,74,50,.03) 70%); }
+  .result-banner.draw { color: #7a5c22; border-color: rgba(184,145,74,.6);
+                        background: linear-gradient(90deg, rgba(184,145,74,.16), rgba(184,145,74,.04) 70%); }
+  .result-banner .rb-seal {
+    flex: none; width: 22px; height: 22px; border-radius: 2px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; color: #f7ecdc;
+  }
+  .result-banner.win  .rb-seal { background: var(--cinnabar); }
+  .result-banner.lose .rb-seal { background: #55493a; }
+  .result-banner.draw .rb-seal { background: var(--gold); }
+
+  /* 行棋历史 */
+  .history { flex: 1; overflow-y: auto; border-top: 1px solid rgba(90,74,50,.22);
+             padding-top: 12px; scrollbar-width: thin; scrollbar-color: rgba(90,74,50,.3) transparent; }
+  .history h3 { margin: 0 0 9px; font-size: 13px; color: var(--muted); font-weight: 600;
+                letter-spacing: 3px; display: flex; align-items: center; gap: 7px; }
+  .history h3::before { content: ""; width: 6px; height: 6px; background: var(--cinnabar);
+                        transform: rotate(45deg); }
+  .history ol { padding: 0; margin: 0; list-style: none; }
+  .history li {
+    padding: 5px 8px; font-size: 13px; border-radius: 2px; display: flex; gap: 9px;
+    font-family: "STKaiti","KaiTi","楷体",serif; letter-spacing: 1px;
+    transition: background .2s ease;
+  }
+  .history li:hover { background: rgba(90,74,50,.08); }
+  .history li:nth-child(odd) { background: rgba(90,74,50,.045); }
+  .history .idx { color: var(--muted); width: 30px; text-align: right; flex: none;
+                  font-variant-numeric: tabular-nums; font-size: 12px; }
+  .history .red { color: var(--cinnabar); font-weight: 600; }
+  .history .black { color: var(--ink); font-weight: 600; }
+
+  /* 面板右下角如意纹角饰 */
+  .panel .corner-ornament {
+    position: absolute; right: 6px; bottom: 4px; width: 64px; height: 64px;
+    opacity: .13; pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23a63d2e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3C!-- 如意头 --%3E%3Cpath d='M32 10c-8 0-12 6-10 13 2 7 10 9 10 9s8-2 10-9c2-7-2-13-10-13z'/%3E%3Cpath d='M28 16c-3-4-6-3-8 1m12-1c3-4 6-3 8 1'/%3E%3C!-- 如意柄 --%3E%3Cpath d='M32 32v14'/%3E%3Cpath d='M26 38l6 6 6-6'/%3E%3Cpath d='M26 44l6 6 6-6'/%3E%3C!-- 两侧小祥云 --%3E%3Cpath d='M8 46c-4-1-6-5-3-8 2-2 5-2 6 0 2-2 6-1 6 2 2 1 2 4 0 5'/%3E%3Cpath d='M56 46c4-1 6-5 3-8-2-2-5-2-6 0-2-2-6-1-6 2-2 1-2 4 0 5'/%3E%3C/g%3E%3C/svg%3E") no-repeat center/contain;
+  }
+
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+    .panel { max-height: none; }
+    canvas { width: 100%; height: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <main class="board-wrap">
+    <header class="header">
+      <div class="title-block">
+        <span class="seal">弈</span>
+        <div>
+          <h1 class="title" id="appTitle">象棋助手 · 实时棋盘</h1>
+          <div class="subtitle">智能荐棋 · 实时对弈</div>
+        </div>
+      </div>
+      <div class="status" id="status">未连接</div>
+    </header>
+
+    <div class="result-banner" id="resultBanner" hidden>
+      <span class="rb-seal" id="resultSeal">弈</span>
+      <span id="resultText"></span>
+    </div>
+
+    <div class="board-frame">
+      <canvas id="board" width="720" height="800"></canvas>
+    </div>
+
+    <div class="legend">
+      <span><i class="last"></i>上一手</span>
+      <span><i class="from"></i>推荐起点</span>
+      <span><i class="to"></i>推荐终点</span>
+    </div>
+  </main>
+
+  <aside class="panel">
+    <div class="panel-head"><span class="dot"></span><h2>对弈实录</h2></div>
+    <div class="info-grid">
+      <div class="k">平台</div><div class="v" id="platform">—</div>
+      <div class="k">对局</div><div class="v" id="match">—</div>
+      <div class="k">我方</div><div class="v" id="myColor"><span class="badge muted">未识别</span></div>
+      <div class="k">轮到</div><div class="v" id="curSide">—</div>
+      <div class="k">引擎</div><div class="v" id="thinking">—</div>
+    </div>
+    <div class="autoplay-box" id="autoBox">
+      <div class="autoplay-head">
+        <span class="autoplay-title">托管模式</span>
+        <button class="auto-btn" id="autoBtn" type="button">开启托管</button>
+      </div>
+      <div class="autoplay-hint" id="autoHint">开启后引擎自动替您走棋（延迟 1~3 秒），请勿在微信内手动操作</div>
+    </div>
+    <div class="recommend-box empty" id="recBox">
+      <div class="recommend-title">引擎推荐</div>
+      <div class="recommend-body empty" id="recBody">尚无推荐</div>
+    </div>
+    <div class="history">
+      <h3>行棋历史</h3>
+      <ol id="historyList"></ol>
+    </div>
+    <span class="corner-ornament" aria-hidden="true"></span>
+  </aside>
+</div>
+
+<script>
+(function() {
+  const cv = document.getElementById('board');
+  const ctx = cv.getContext('2d');
+  const PAD = 40;
+  const CELL = 80;
+  const W = PAD * 2 + CELL * 8;   // 720
+  const H = PAD * 2 + CELL * 9;   // 800
+  cv.width = W; cv.height = H;
+
+  const PIECE_NAME = {
+    'K':'帅','A':'仕','B':'相','N':'马','R':'车','C':'炮','P':'兵',
+    'k':'将','a':'士','b':'象','n':'马','r':'车','c':'炮','p':'卒',
+    'H':'马','E':'相','h':'马','e':'象'
+  };
+
+  let state = null;
+
+  /* ================= 纹理工厂 ================= */
+
+  // 宣纸噪点
+  const noiseCanvas = (function() {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+    const g = c.getContext('2d');
+    const img = g.createImageData(64, 64);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = 118 + (Math.random() * 60 - 30);
+      img.data[i] = v; img.data[i+1] = v; img.data[i+2] = v;
+      img.data[i+3] = Math.random() * 46;
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  })();
+  let noisePattern = null;
+
+  // 红木年轮纹理（200x200，中心为年轮圆心）
+  const woodCanvas = (function() {
+    const S = 200, c = document.createElement('canvas'); c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(S*0.45, S*0.42, 8, S*0.5, S*0.5, S*0.74);
+    grad.addColorStop(0,    '#a95b31');
+    grad.addColorStop(0.55, '#8f3f21');
+    grad.addColorStop(1,    '#672611');
+    g.fillStyle = grad; g.fillRect(0, 0, S, S);
+    const cx = S*0.5, cy = S*0.5;
+    for (let ring = 1; ring <= 10; ring++) {
+      const baseR = ring * (S / 20);
+      g.beginPath();
+      for (let a = 0; a <= Math.PI * 2 + 0.05; a += 0.10) {
+        const j = Math.sin(a * 5 + ring * 2.3) * 1.7 + Math.sin(a * 11 + ring * 1.1) * 0.9;
+        const r = baseR + j;
+        const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+        if (a === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.strokeStyle = 'rgba(58,22,9,' + (0.10 + (ring % 2) * 0.05) + ')';
+      g.lineWidth = 1.7; g.stroke();
+    }
+    // 细木孔
+    for (let i = 0; i < 90; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const rr = Math.sqrt(Math.random()) * S * 0.40;
+      const px = cx + Math.cos(ang) * rr, py = cy + Math.sin(ang) * rr;
+      g.fillStyle = 'rgba(50,18,7,' + (0.05 + Math.random() * 0.06) + ')';
+      g.beginPath(); g.arc(px, py, 0.5 + Math.random() * 0.9, 0, Math.PI * 2); g.fill();
+    }
+    return c;
+  })();
+
+  // 墨色晕点（用于棋盘背景）
+  function inkBlot(cx2, cy2, r, alpha) {
+    const g = ctx.createRadialGradient(cx2, cy2, r * 0.08, cx2, cy2, r);
+    g.addColorStop(0, 'rgba(52,48,40,' + alpha + ')');
+    g.addColorStop(0.65, 'rgba(52,48,40,' + alpha * 0.45 + ')');
+    g.addColorStop(1, 'rgba(52,48,40,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx2 - r, cy2 - r, r * 2, r * 2);
+  }
+
+  /* ================= 坐标 ================= */
+
+  function cellToPx(x, y, myColor) {
+    let dx, dy;
+    if (myColor === 0) { dx = 8 - x; dy = y; }
+    else               { dx = x;     dy = 9 - y; }
+    return { px: PAD + dx * CELL, py: PAD + dy * CELL };
+  }
+
+  /* ================= 棋盘 ================= */
+
+  function strokeGrid(x1, y1, x2, y2) {
+    // 双层墨线：外层淡笔锋 + 内层浓墨
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    ctx.strokeStyle = 'rgba(88,74,52,0.16)'; ctx.lineWidth = 3.6; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.strokeStyle = 'rgba(60,50,36,0.72)'; ctx.lineWidth = 1.15; ctx.stroke();
+  }
+
+  function drawBoard(myColor) {
+    // 1. 檀木框
+    ctx.fillStyle = '#2f1d10'; ctx.fillRect(0, 0, W, H);
+    const fg = ctx.createLinearGradient(0, 0, W, H);
+    fg.addColorStop(0, '#54351d'); fg.addColorStop(0.5, '#3f2814'); fg.addColorStop(1, '#5a3a20');
+    ctx.fillStyle = fg; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#2a1a0e'; ctx.fillRect(6, 6, W - 12, H - 12);
+    // 金线
+    ctx.strokeStyle = 'rgba(184,145,74,0.5)'; ctx.lineWidth = 1.2;
+    ctx.strokeRect(8.5, 8.5, W - 17, H - 17);
+    // 回纹四角
+    const meander = (cx2, cy2, sx, sy) => {
+      ctx.strokeStyle = 'rgba(184,145,74,0.42)'; ctx.lineWidth = 1.3;
+      for (let k = 0; k < 3; k++) {
+        const o = k * 3;
+        ctx.beginPath();
+        ctx.moveTo(cx2 + sx * (26 - o), cy2);
+        ctx.lineTo(cx2 + sx * (26 - o), cy2 + sy * (3 + o));
+        ctx.lineTo(cx2 + sx * (3 + o), cy2 + sy * (3 + o));
+        ctx.lineTo(cx2 + sx * (3 + o), cy2 + sy * (26 - o));
+        ctx.stroke();
+      }
+    };
+    meander(12, 12, 1, 1); meander(W - 12, 12, -1, 1);
+    meander(12, H - 12, 1, -1); meander(W - 12, H - 12, -1, -1);
+
+    // 2. 宣纸底
+    const paper = ctx.createLinearGradient(0, 14, W, H);
+    paper.addColorStop(0,   '#f7f0de');
+    paper.addColorStop(0.5, '#f1e5c9');
+    paper.addColorStop(1,   '#ecdfc0');
+    ctx.fillStyle = paper; ctx.fillRect(14, 14, W - 28, H - 28);
+
+    // 3. 纸张噪点 + 淡墨晕
+    if (!noisePattern) noisePattern = ctx.createPattern(noiseCanvas, 'repeat');
+    ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = noisePattern;
+    ctx.fillRect(14, 14, W - 28, H - 28); ctx.restore();
+    inkBlot(W * 0.14, H * 0.18, 130, 0.05);
+    inkBlot(W * 0.86, H * 0.78, 150, 0.055);
+    inkBlot(W * 0.82, H * 0.16, 90, 0.04);
+
+    // 4. 网格
+    for (let i = 0; i < 10; i++) {
+      const y = PAD + i * CELL;
+      strokeGrid(PAD, y, PAD + 8 * CELL, y);
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = PAD + i * CELL;
+      if (i === 0 || i === 8) {
+        strokeGrid(x, PAD, x, PAD + 9 * CELL);
+      } else {
+        strokeGrid(x, PAD, x, PAD + 4 * CELL);
+        strokeGrid(x, PAD + 5 * CELL, x, PAD + 9 * CELL);
+      }
+    }
+
+    // 5. 九宫斜线
+    const drawCross = (ix1, iy1, ix2, iy2) => {
+      const a = cellToPx(ix1, iy1, myColor);
+      const b = cellToPx(ix2, iy2, myColor);
+      strokeGrid(a.px, a.py, b.px, b.py);
+      strokeGrid(b.px, a.py, a.px, b.py);
+    };
+    drawCross(3, 0, 5, 2);
+    drawCross(3, 7, 5, 9);
+
+    // 6. 炮位括号 + 兵位十字
+    ctx.strokeStyle = 'rgba(60,50,36,0.5)'; ctx.lineWidth = 1.1;
+    const bracket = (x, y) => {
+      const {px, py} = cellToPx(x, y, myColor);
+      ctx.beginPath();
+      ctx.moveTo(px - 6, py - 3); ctx.quadraticCurveTo(px - 6, py, px - 6, py + 3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(px + 6, py - 3); ctx.quadraticCurveTo(px + 6, py, px + 6, py + 3);
+      ctx.stroke();
+    };
+    bracket(1, 2); bracket(7, 2); bracket(1, 7); bracket(7, 7);
+    const soldierMark = (x, y) => {
+      const {px, py} = cellToPx(x, y, myColor);
+      ctx.beginPath();
+      ctx.moveTo(px - 4, py); ctx.lineTo(px + 4, py);
+      ctx.moveTo(px, py - 4); ctx.lineTo(px, py + 4);
+      ctx.stroke();
+    };
+    for (let x = 0; x <= 8; x += 2) { soldierMark(x, 3); soldierMark(x, 6); }
+
+    // 7. 河界：水纹 + 楷书
+    ctx.strokeStyle = 'rgba(88,74,52,0.12)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      const yy = PAD + 4.5 * CELL + (i - 1) * 7;
+      ctx.beginPath();
+      ctx.moveTo(PAD + 0.5 * CELL, yy);
+      ctx.quadraticCurveTo(PAD + 1.2 * CELL, yy - 5, PAD + 1.9 * CELL, yy);
+      ctx.moveTo(PAD + 3.6 * CELL, yy);
+      ctx.quadraticCurveTo(PAD + 4.3 * CELL, yy + 5, PAD + 5 * CELL, yy);
+      ctx.moveTo(PAD + 6.6 * CELL, yy);
+      ctx.quadraticCurveTo(PAD + 7.3 * CELL, yy - 5, PAD + 8 * CELL, yy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#4c4233';
+    ctx.font = '26px "STKaiti","KaiTi","楷体","STLiti",serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('楚 河', PAD + 2 * CELL, PAD + 4.5 * CELL);
+    ctx.fillText('汉 界', PAD + 6 * CELL, PAD + 4.5 * CELL);
+  }
+
+  /* ================= 高亮 / 箭头 ================= */
+
+  /* 推荐位标记：start 用虚线小圈，end 用实心小点（halo=false 去掉外晕，ring=true 加细圈） */
+  function drawMarker(x, y, rgb, myColor, style, halo, ring) {
+    const {px, py} = cellToPx(x, y, myColor);
+    // 轻外晕（可选）
+    if (halo !== false) {
+      const rHalo = CELL * 0.5;
+      const g = ctx.createRadialGradient(px, py, rHalo * 0.2, px, py, rHalo * 1.25);
+      g.addColorStop(0,   'rgba(' + rgb + ',0.26)');
+      g.addColorStop(0.7, 'rgba(' + rgb + ',0.10)');
+      g.addColorStop(1,   'rgba(' + rgb + ',0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(px, py, rHalo * 1.25, 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (style === 'dash') {
+      // 起点：虚线小圈（淡棕衬底 + 主色，保证白色虚线也清晰可见）
+      ctx.save();
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = 2;
+      ctx.beginPath(); ctx.arc(px, py, CELL * 0.40, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(110,84,52,0.65)';
+      ctx.lineWidth = 5.5;
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, py, CELL * 0.40, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(' + rgb + ',0.98)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // 终点：实心小点 + 高光 + 淡描边（保证白点在宣纸底上可见）
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(' + rgb + ',0.98)';
+      ctx.fill();
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(120,95,60,0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(px - 1.8, py - 2, 2.4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.fill();
+      // 细小白圈（可选，衬底 + 主色保证可见）
+      if (ring) {
+        ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(110,84,52,0.5)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(' + rgb + ',0.92)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawArrow(x1, y1, x2, y2, myColor) {
+    const a = cellToPx(x1, y1, myColor);
+    const b = cellToPx(x2, y2, myColor);
+    const dx = b.px - a.px, dy = b.py - a.py;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return;
+    const ux = dx / len, uy = dy / len;
+    const sx = a.px + ux * CELL * 0.40, sy = a.py + uy * CELL * 0.40;
+    const ex = b.px - ux * CELL * 0.28, ey = b.py - uy * CELL * 0.28;
+
+    // 深色描边底（增强对比，让箭头在宣纸/棋子上都醒目）
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(15,90,50,0.72)';
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    // 主色箭杆
+    ctx.strokeStyle = '#1e9e5e';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+
+    // 箭头头（深色底稍大 + 主色稍小，形成描边）
+    const head = 13;
+    const angle = Math.atan2(ey - sy, ex - sx);
+    const spread = Math.PI / 6;
+    const bx1 = ex - head * Math.cos(angle - spread), by1 = ey - head * Math.sin(angle - spread);
+    const bx2 = ex - head * Math.cos(angle + spread), by2 = ey - head * Math.sin(angle + spread);
+    ctx.beginPath();
+    ctx.moveTo(ex, ey); ctx.lineTo(bx1, by1); ctx.lineTo(bx2, by2);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(15,90,50,0.72)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(ex - (head - 3) * Math.cos(angle - spread), ey - (head - 3) * Math.sin(angle - spread));
+    ctx.lineTo(ex - (head - 3) * Math.cos(angle + spread), ey - (head - 3) * Math.sin(angle + spread));
+    ctx.closePath();
+    ctx.fillStyle = '#1e9e5e';
+    ctx.fill();
+  }
+
+  /* ================= 棋子 ================= */
+
+  function drawPiece(x, y, ch, myColor) {
+    const {px, py} = cellToPx(x, y, myColor);
+    const isRed = ch === ch.toUpperCase();
+    const r = CELL * 0.42;
+
+    // —— 底：红木 / 墨玉 ——
+    ctx.save();
+    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.clip();
+    if (isRed) {
+      // 红木：年轮纹理（每颗棋子中心对齐 + 随机旋转，错开纹路）
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate((x * 47 + y * 29) * Math.PI / 180);
+      ctx.drawImage(woodCanvas, -r, -r, r * 2, r * 2);
+      ctx.restore();
+      // 顶部高光
+      const gl = ctx.createRadialGradient(px - r * 0.35, py - r * 0.4, r * 0.1, px, py, r * 1.15);
+      gl.addColorStop(0, 'rgba(255,222,178,0.42)');
+      gl.addColorStop(0.45, 'rgba(255,200,150,0.08)');
+      gl.addColorStop(1, 'rgba(40,14,4,0.3)');
+      ctx.fillStyle = gl; ctx.fillRect(px - r, py - r, r * 2, r * 2);
+    } else {
+      // 墨玉：青黑玉质渐变 + 斜向光泽
+      const jd = ctx.createRadialGradient(px - r * 0.38, py - r * 0.42, r * 0.1, px, py, r * 1.05);
+      jd.addColorStop(0,   '#7d8b80');
+      jd.addColorStop(0.28,'#4a5a50');
+      jd.addColorStop(0.68,'#333f38');
+      jd.addColorStop(1,   '#171c19');
+      ctx.fillStyle = jd; ctx.fillRect(px - r, py - r, r * 2, r * 2);
+      // 光泽弧带
+      ctx.beginPath(); ctx.arc(px, py, r * 0.86, Math.PI * 1.15, Math.PI * 1.72);
+      ctx.strokeStyle = 'rgba(210,228,216,0.16)'; ctx.lineWidth = r * 0.26; ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, py, r * 0.52, Math.PI * 1.2, Math.PI * 1.6);
+      ctx.strokeStyle = 'rgba(210,228,216,0.10)'; ctx.lineWidth = r * 0.16; ctx.stroke();
+    }
+    ctx.restore();
+
+    // —— 边缘：金线 + 内阴影（棋子厚度） ——
+    ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(184,145,74,0.75)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.beginPath(); ctx.arc(px, py, r - 2.2, 0, Math.PI * 2);
+    ctx.strokeStyle = isRed ? 'rgba(58,22,9,0.4)' : 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+
+    // —— 文字：粗重楷书（双层描边保证识别度） ——
+    const letter = PIECE_NAME[ch] || ch;
+    ctx.font = 'bold 37px "STKaiti","KaiTi","楷体","STLiti",serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = isRed ? 'rgba(60,20,8,0.55)' : 'rgba(10,14,12,0.65)';
+    ctx.lineWidth = 3.2;
+    ctx.strokeText(letter, px, py + 1);
+    ctx.fillStyle = isRed ? '#fbeeda' : '#eceadb';
+    ctx.fillText(letter, px, py + 1);
+    // 顶部微反光（玉/漆刻字感）
+    ctx.fillStyle = isRed ? 'rgba(255,235,200,0.35)' : 'rgba(255,255,255,0.22)';
+    ctx.fillText(letter, px, py - 1.4);
+  }
+
+  /* ================= 渲染 ================= */
+
+  function render() {
+    const myColor = state ? state.myColor : -1;
+    drawBoard(myColor);
+    if (!state) return;
+
+    if (state.cells) {
+      for (let y = 0; y < 10; y++) {
+        for (let x = 0; x < 9; x++) {
+          const c = state.cells[y][x];
+          if (c) drawPiece(x, y, c, myColor);
+        }
+      }
+    }
+    // 标记统一画在棋子之上，确保不被遮挡
+    if (state.lastMove) {
+      drawMarker(state.lastMove.fromX, state.lastMove.fromY, '255,255,255', myColor, 'dot', true, true);
+      drawMarker(state.lastMove.toX,   state.lastMove.toY,   '255,255,255', myColor, 'dash');
+    }
+    if (state.recommend) {
+      drawMarker(state.recommend.fromX, state.recommend.fromY, '30,150,95', myColor, 'dash');
+      drawMarker(state.recommend.toX,   state.recommend.toY,   '211,48,32', myColor, 'dot', false);
+      drawArrow(state.recommend.fromX, state.recommend.fromY,
+                state.recommend.toX, state.recommend.toY, myColor);
+    }
+  }
+
+  /* ================= 状态应用 ================= */
+
+  function applyState(s) {
+    state = s;
+    const isQQ = s.platform === 'qq' || s.platform === '天天象棋' ||
+      (s.matchName || '').includes('天天象棋');
+    const appName = isQQ ? '天天象棋助手' : 'JJ助手';
+    document.getElementById('appTitle').textContent = appName + ' · 实时棋盘';
+    document.title = appName + ' · 实时棋盘';
+
+    if (s.active) {
+      document.getElementById('match').textContent =
+        (s.matchName || '对局') + ' (#' + s.matchID + ')';
+    } else if (s.result) {
+      document.getElementById('match').textContent = '对局已结束';
+    } else {
+      document.getElementById('match').textContent = '未在对局中';
+    }
+
+    // 对局结果横幅（结束后棋盘已清空，显示胜/负/和）
+    const rb = document.getElementById('resultBanner');
+    if (!s.active && s.result) {
+      rb.hidden = false;
+      document.getElementById('resultText').textContent = s.result;
+      rb.classList.remove('win', 'lose', 'draw');
+      const seal = document.getElementById('resultSeal');
+      if (s.resultType === 1)      { rb.classList.add('win');  seal.textContent = '胜'; }
+      else if (s.resultType === 2) { rb.classList.add('lose'); seal.textContent = '负'; }
+      else if (s.resultType === 3) { rb.classList.add('draw'); seal.textContent = '和'; }
+      else                         { rb.classList.add('lose'); seal.textContent = '终'; }
+    } else {
+      rb.hidden = true;
+    }
+    const myEl = document.getElementById('myColor');
+    if (s.myColor === 1) myEl.innerHTML = '<span class="badge red">红方</span>';
+    else if (s.myColor === 0) myEl.innerHTML = '<span class="badge black">黑方</span>';
+    else myEl.innerHTML = '<span class="badge muted">未识别</span>';
+
+    const sideEl = document.getElementById('curSide');
+    if (s.curSide === 1) sideEl.innerHTML = '<span class="badge red">红方走</span>';
+    else if (s.curSide === 0) sideEl.innerHTML = '<span class="badge black">黑方走</span>';
+    else sideEl.textContent = '—';
+
+    document.getElementById('thinking').textContent = s.thinking ? '思考中…' : '空闲';
+    document.getElementById('platform').textContent = s.platform || '—';
+    updateAutoPlayUI(!!s.autoPlay);
+
+    const recBox = document.getElementById('recBox');
+    const recBody = document.getElementById('recBody');
+    if (s.recommend) {
+      recBox.classList.remove('empty');
+      recBody.classList.remove('empty');
+      recBody.textContent = s.recommend.piece + '  ' + s.recommend.uci;
+    } else {
+      recBox.classList.add('empty');
+      recBody.classList.add('empty');
+      recBody.textContent = s.thinking ? '正在计算…' : '无推荐';
+    }
+
+    const hl = document.getElementById('historyList');
+    hl.innerHTML = '';
+    const list = (s.history || []).slice(-30).reverse();
+    for (const h of list) {
+      const li = document.createElement('li');
+      const cls = h.color === '红方' ? 'red' : 'black';
+      li.innerHTML =
+        '<span class="idx">' + h.index + '.</span>' +
+        '<span class="' + cls + '">' + h.color + ' ' + (h.display || h.piece) + '</span>';
+      hl.appendChild(li);
+    }
+
+    render();
+  }
+
+  /* ================= 托管模式开关 ================= */
+
+  function updateAutoPlayUI(on) {
+    const btn = document.getElementById('autoBtn');
+    const hint = document.getElementById('autoHint');
+    btn.textContent = on ? '关闭托管' : '开启托管';
+    btn.classList.toggle('on', !!on);
+    hint.textContent = on
+      ? '托管中：引擎正在自动替您走棋，请勿在微信内手动操作'
+      : '开启后引擎自动替您走棋（延迟 1~3 秒），请勿在微信内手动操作';
+    hint.classList.toggle('active', !!on);
+  }
+
+  function toggleAutoPlay() {
+    const next = !(state && state.autoPlay);
+    updateAutoPlayUI(next); // 乐观更新，最终以 SSE 快照为准
+    fetch('/autoplay?on=' + (next ? 1 : 0)).catch((e) => console.error('autoplay toggle error', e));
+  }
+
+  document.getElementById('autoBtn').addEventListener('click', toggleAutoPlay);
+
+  function connect() {
+    const status = document.getElementById('status');
+    const es = new EventSource('/events');
+    es.onopen = () => { status.textContent = '已连接 · 实时'; status.style.color = '#5c8c6e'; };
+    es.onerror = () => { status.textContent = '连接断开 · 重连中'; status.style.color = '#b06a3a'; };
+    es.onmessage = (ev) => {
+      try { applyState(JSON.parse(ev.data)); }
+      catch (e) { console.error('parse error', e); }
+    };
+  }
+
+  /* ================= 演示模式（?demo=1，用于预览 UI） ================= */
+  if (new URLSearchParams(location.search).has('demo')) {
+    const cells = [];
+    for (let y = 0; y < 10; y++) cells.push(new Array(9).fill(null));
+    cells[0] = ['R','N','B','A','K','A','B','N','R'];
+    cells[2] = [null,'C',null,null,null,null,null,'C',null];
+    cells[3] = ['P',null,'P',null,'P',null,'P',null,'P'];
+    cells[6] = ['p',null,'p',null,'p',null,'p',null,'p'];
+    cells[7] = [null,'c',null,null,null,null,null,'c',null];
+    cells[9] = ['r','n','b','a','k','a','b','n','r'];
+    applyState({
+      active: true, matchID: 1024, matchName: '演示对局', myColor: 1, curSide: 1,
+      thinking: false,
+      cells: cells,
+      lastMove: {fromX: 1, fromY: 2, toX: 4, toY: 2},
+      recommend: {fromX: 8, fromY: 0, toX: 7, toY: 0, piece: '车', uci: '车一平二'},
+      history: [
+        {index: 1, color: '红方', display: '炮二平五'},
+        {index: 2, color: '黑方', display: '马8进7'},
+        {index: 3, color: '红方', display: '马二进三'},
+        {index: 4, color: '黑方', display: '车9平8'},
+        {index: 5, color: '红方', display: '兵七进一'}
+      ]
+    });
+  } else {
+    drawBoard(-1);
+    connect();
+  }
+})();
+</script>
+</body>
+</html>
